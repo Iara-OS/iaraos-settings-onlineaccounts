@@ -34,7 +34,7 @@ public class OnlineAccounts.MainView : Switchboard.SettingsPage {
 
     construct {
         var welcome = new Granite.Placeholder (_("No Online Accounts Added")) {
-            description = _("Use Add Account to sync mail, calendars, or tasks with your apps.")
+            description = _("Use Add Account to sync mail, calendars, or tasks with your apps. You can review or remove accounts here later.")
         };
 
         var listbox = new Gtk.ListBox ();
@@ -51,13 +51,13 @@ public class OnlineAccounts.MainView : Switchboard.SettingsPage {
         var caldav_menuitem = new AccountMenuItem (
             "x-office-calendar",
             _("Calendar and Tasks"),
-            _("CalDAV account")
+            _("Sync calendars and tasks")
         );
 
         var imap_menuitem = new AccountMenuItem (
             "onlineaccounts-mail",
             _("Mail"),
-            _("IMAP account")
+            _("Sync mail")
         );
 
         var add_acount_box = new Gtk.Box (VERTICAL, 0) {

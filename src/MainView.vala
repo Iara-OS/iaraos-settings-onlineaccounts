@@ -33,8 +33,8 @@ public class OnlineAccounts.MainView : Switchboard.SettingsPage {
     }
 
     construct {
-        var welcome = new Granite.Placeholder (_("Connect Your Online Accounts")) {
-            description = _("Connect online accounts by clicking the icon in the toolbar below.")
+        var welcome = new Granite.Placeholder (_("No Online Accounts")) {
+            description = _("Add an account to sync mail, calendars, and tasks with your apps.")
         };
 
         var listbox = new Gtk.ListBox ();
@@ -136,6 +136,20 @@ public class OnlineAccounts.MainView : Switchboard.SettingsPage {
         };
         label.add_css_class (Granite.STYLE_CLASS_H3_LABEL);
 
+        bool needs_attention;
+        var status_label = new Gtk.Label (get_account_status (e_source, out needs_attention)) {
+            halign = Gtk.Align.START,
+            hexpand = true,
+            wrap = true,
+            xalign = 0
+        };
+        status_label.add_css_class (Granite.STYLE_CLASS_SMALL_LABEL);
+        if (needs_attention) {
+            status_label.add_css_class (Granite.STYLE_CLASS_ERROR);
+        } else {
+            status_label.add_css_class (Granite.STYLE_CLASS_DIM_LABEL);
+        }
+
         var image = new Gtk.Image.from_icon_name (icon_name) {
             use_fallback = true
         };
@@ -147,15 +161,9 @@ public class OnlineAccounts.MainView : Switchboard.SettingsPage {
         remove_button.add_css_class (Granite.STYLE_CLASS_FLAT);
 
         Gtk.Button? edit_button = null;
-        if (
-            e_source.has_extension (E.SOURCE_EXTENSION_MAIL_ACCOUNT) ||
-            (
-                e_source.has_extension (E.SOURCE_EXTENSION_COLLECTION) &&
-                "webdav" == ((E.SourceCollection) e_source.get_extension (E.SOURCE_EXTENSION_COLLECTION)).backend_name
-            )
-        ) {
+        if (can_edit_account (e_source)) {
             edit_button = new Gtk.Button.from_icon_name ("edit-symbolic") {
-                tooltip_text = _("Edit this account")
+                tooltip_text = _("Edit sign-in and sync settings")
             };
             edit_button.add_css_class (Granite.STYLE_CLASS_FLAT);
         }
@@ -168,8 +176,9 @@ public class OnlineAccounts.MainView : Switchboard.SettingsPage {
             margin_end = 6
         };
 
-        grid.attach (image, 0, 0);
+        grid.attach (image, 0, 0, 1, 2);
         grid.attach (label, 1, 0);
+        grid.attach (status_label, 1, 1);
         if (edit_button != null) {
             grid.attach (edit_button, 2, 0);
             grid.attach (remove_button, 3, 0);
@@ -262,5 +271,66 @@ public class OnlineAccounts.MainView : Switchboard.SettingsPage {
         }
 
         return grid;
+    }
+
+    private bool can_edit_account (E.Source e_source) {
+        return (
+            e_source.has_extension (E.SOURCE_EXTENSION_MAIL_ACCOUNT) ||
+            (
+                e_source.has_extension (E.SOURCE_EXTENSION_COLLECTION) &&
+                "webdav" == ((E.SourceCollection) e_source.get_extension (E.SOURCE_EXTENSION_COLLECTION)).backend_name
+            )
+        );
+    }
+
+    private string get_account_status (E.Source e_source, out bool needs_attention) {
+        needs_attention = false;
+
+        if (e_source.has_extension (E.SOURCE_EXTENSION_MAIL_ACCOUNT)) {
+            unowned var mail_source = (E.SourceMailAccount) e_source.get_extension (E.SOURCE_EXTENSION_MAIL_ACCOUNT);
+            if (mail_source.needs_initial_setup) {
+                needs_attention = true;
+                return _("Setup incomplete. Edit the account to repair mail sync.");
+            }
+
+            return get_refresh_status (e_source, _("Mail"), out needs_attention);
+        }
+
+        if (e_source.has_extension (E.SOURCE_EXTENSION_COLLECTION)) {
+            unowned var collection_source = (E.SourceCollection) e_source.get_extension (E.SOURCE_EXTENSION_COLLECTION);
+            if (collection_source.backend_name == "webdav") {
+                return get_refresh_status (e_source, _("Calendars and tasks"), out needs_attention);
+            }
+        }
+
+        if (e_source.has_extension (E.SOURCE_EXTENSION_CALENDAR)) {
+            return get_refresh_status (e_source, _("Calendar"), out needs_attention);
+        }
+
+        if (e_source.has_extension (E.SOURCE_EXTENSION_TASK_LIST)) {
+            return get_refresh_status (e_source, _("Task lists"), out needs_attention);
+        }
+
+        return _("Connected account");
+    }
+
+    private string get_refresh_status (E.Source e_source, string account_type, out bool needs_attention) {
+        needs_attention = false;
+
+        if (!e_source.has_extension (E.SOURCE_EXTENSION_REFRESH)) {
+            return _("%s uses provider sync settings.").printf (account_type);
+        }
+
+        unowned var refresh_source = (E.SourceRefresh) e_source.get_extension (E.SOURCE_EXTENSION_REFRESH);
+        if (!refresh_source.enabled) {
+            needs_attention = true;
+            return _("%s sync is off. Edit the account to turn it back on.").printf (account_type);
+        }
+
+        if (refresh_source.interval_minutes == 1) {
+            return _("%s syncs every minute.").printf (account_type);
+        }
+
+        return _("%s syncs every %u minutes.").printf (account_type, refresh_source.interval_minutes);
     }
 }

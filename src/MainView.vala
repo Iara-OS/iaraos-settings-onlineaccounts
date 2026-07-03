@@ -33,8 +33,8 @@ public class OnlineAccounts.MainView : Switchboard.SettingsPage {
     }
 
     construct {
-        var welcome = new Granite.Placeholder (_("No Online Accounts")) {
-            description = _("Add an account to sync mail, calendars, and tasks with your apps.")
+        var welcome = new Granite.Placeholder (_("No Online Accounts Added")) {
+            description = _("Use Add Account to sync mail, calendars, or tasks with your apps.")
         };
 
         var listbox = new Gtk.ListBox ();
@@ -50,14 +50,14 @@ public class OnlineAccounts.MainView : Switchboard.SettingsPage {
 
         var caldav_menuitem = new AccountMenuItem (
             "x-office-calendar",
-            _("CalDAV"),
-            _("Calendars and Tasks")
+            _("Calendar and Tasks"),
+            _("CalDAV account")
         );
 
         var imap_menuitem = new AccountMenuItem (
             "onlineaccounts-mail",
-            _("IMAP"),
-            _("Mail")
+            _("Mail"),
+            _("IMAP account")
         );
 
         var add_acount_box = new Gtk.Box (VERTICAL, 0) {
@@ -162,10 +162,17 @@ public class OnlineAccounts.MainView : Switchboard.SettingsPage {
 
         Gtk.Button? edit_button = null;
         if (can_edit_account (e_source)) {
-            edit_button = new Gtk.Button.from_icon_name ("edit-symbolic") {
-                tooltip_text = _("Edit sign-in and sync settings")
-            };
-            edit_button.add_css_class (Granite.STYLE_CLASS_FLAT);
+            if (needs_attention) {
+                edit_button = new Gtk.Button.with_label (_("Fix Account")) {
+                    tooltip_text = _("Review sign-in and sync settings")
+                };
+                edit_button.add_css_class (Granite.STYLE_CLASS_SUGGESTED_ACTION);
+            } else {
+                edit_button = new Gtk.Button.from_icon_name ("edit-symbolic") {
+                    tooltip_text = _("Edit sign-in and sync settings")
+                };
+                edit_button.add_css_class (Granite.STYLE_CLASS_FLAT);
+            }
         }
 
         var grid = new Gtk.Grid () {
@@ -190,7 +197,7 @@ public class OnlineAccounts.MainView : Switchboard.SettingsPage {
         remove_button.clicked.connect (() => {
             var message_dialog = new Granite.MessageDialog (
                 _("Remove “%s” from this device").printf (e_source.display_name),
-                _("This account will be removed and no longer appear in any apps on this device."),
+                _("This stops syncing this account with apps on this device. Online data and other devices are not changed."),
                 new ThemedIcon.with_default_fallbacks (icon_name),
                 Gtk.ButtonsType.CANCEL
             ) {
@@ -198,7 +205,7 @@ public class OnlineAccounts.MainView : Switchboard.SettingsPage {
                 transient_for = (Gtk.Window) get_root ()
             };
 
-            var accept_button = (Gtk.Button) message_dialog.add_button (_("Remove Account"), Gtk.ResponseType.ACCEPT);
+            var accept_button = (Gtk.Button) message_dialog.add_button (_("Remove from Device"), Gtk.ResponseType.ACCEPT);
             accept_button.add_css_class (Granite.STYLE_CLASS_DESTRUCTIVE_ACTION);
 
             message_dialog.response.connect ((res) => {
@@ -223,18 +230,7 @@ public class OnlineAccounts.MainView : Switchboard.SettingsPage {
                             imap_dialog.load_configuration.end (res);
                             imap_dialog.present ();
                         } catch (Error e) {
-                            var error_dialog = new Granite.MessageDialog (
-                                _("Edit account failed"),
-                                _("There was an unexpected error while reading the configuration of '%s'.").printf (e_source.display_name),
-                                new ThemedIcon.with_default_fallbacks (icon_name),
-                                Gtk.ButtonsType.CLOSE
-                            ) {
-                                badge_icon = new ThemedIcon ("dialog-error"),
-                                transient_for = (Gtk.Window) get_root ()
-                            };
-                            error_dialog.show_error_details (e.message);
-                            error_dialog.response.connect (error_dialog.destroy);
-                            error_dialog.present ();
+                            show_edit_error (e_source, icon_name, e);
                         }
                     });
 
@@ -251,18 +247,7 @@ public class OnlineAccounts.MainView : Switchboard.SettingsPage {
                                 caldav_dialog.load_configuration.end (res);
                                 caldav_dialog.present ();
                             } catch (Error e) {
-                                var error_dialog = new Granite.MessageDialog (
-                                    _("Edit account failed"),
-                                    _("There was an unexpected error while reading the configuration of '%s'.").printf (e_source.display_name),
-                                    new ThemedIcon.with_default_fallbacks (icon_name),
-                                    Gtk.ButtonsType.CLOSE
-                                ) {
-                                    badge_icon = new ThemedIcon ("dialog-error"),
-                                    transient_for = (Gtk.Window) get_root ()
-                                };
-                                error_dialog.show_error_details (e.message);
-                                error_dialog.response.connect (error_dialog.destroy);
-                                error_dialog.present ();
+                                show_edit_error (e_source, icon_name, e);
                             }
                         });
                     }
@@ -271,6 +256,21 @@ public class OnlineAccounts.MainView : Switchboard.SettingsPage {
         }
 
         return grid;
+    }
+
+    private void show_edit_error (E.Source e_source, string icon_name, Error error) {
+        var error_dialog = new Granite.MessageDialog (
+            _("Could not open account settings"),
+            _("The saved settings for “%s” could not be read. No changes were made. Remove and add the account again if this keeps happening.").printf (e_source.display_name),
+            new ThemedIcon.with_default_fallbacks (icon_name),
+            Gtk.ButtonsType.CLOSE
+        ) {
+            badge_icon = new ThemedIcon ("dialog-error"),
+            transient_for = (Gtk.Window) get_root ()
+        };
+        error_dialog.show_error_details (error.message);
+        error_dialog.response.connect (error_dialog.destroy);
+        error_dialog.present ();
     }
 
     private bool can_edit_account (E.Source e_source) {
@@ -290,7 +290,7 @@ public class OnlineAccounts.MainView : Switchboard.SettingsPage {
             unowned var mail_source = (E.SourceMailAccount) e_source.get_extension (E.SOURCE_EXTENSION_MAIL_ACCOUNT);
             if (mail_source.needs_initial_setup) {
                 needs_attention = true;
-                return _("Setup incomplete. Edit the account to repair mail sync.");
+                return _("Setup incomplete. Use Fix Account to repair mail sync.");
             }
 
             return get_refresh_status (e_source, _("Mail"), out needs_attention);
@@ -324,7 +324,7 @@ public class OnlineAccounts.MainView : Switchboard.SettingsPage {
         unowned var refresh_source = (E.SourceRefresh) e_source.get_extension (E.SOURCE_EXTENSION_REFRESH);
         if (!refresh_source.enabled) {
             needs_attention = true;
-            return _("%s sync is off. Edit the account to turn it back on.").printf (account_type);
+            return _("%s sync is off. Use Fix Account to turn it back on.").printf (account_type);
         }
 
         if (refresh_source.interval_minutes == 1) {

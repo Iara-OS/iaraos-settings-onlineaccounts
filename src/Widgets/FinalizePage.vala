@@ -61,8 +61,7 @@ public class OnlineAccounts.FinalizePage : Adw.NavigationPage {
             halign = CENTER,
             justify = CENTER,
             wrap = true,
-            max_width_chars = 50,
-            use_markup = true
+            max_width_chars = 50
         };
         description_label.add_css_class (Granite.STYLE_CLASS_DIM_LABEL);
 
@@ -135,7 +134,13 @@ public class OnlineAccounts.FinalizePage : Adw.NavigationPage {
      */
     public void show_error (string message) {
         title = _("Could not save the account");
-        description_label.label = message;
+        description_label.label = _("Check the settings and try again. The account was not saved.\n\n%s").printf (message);
         badge.icon_name = "dialog-error";
+
+        back_button.label = _("Review Settings");
+        back_button.add_css_class (Granite.STYLE_CLASS_SUGGESTED_ACTION);
+        close_button.remove_css_class (Granite.STYLE_CLASS_SUGGESTED_ACTION);
+
+        ((Gtk.Window) get_ancestor (typeof (Gtk.Window))).default_widget = back_button;
     }
 }
